@@ -281,6 +281,7 @@ local EMOTE_THUMBS = {
 	ChuvaDinheiro = "rbxassetid://125909782299675",
 	Dinheiro      = "rbxassetid://125909782299675",
 	Floss         = "",
+	Normal        = "",
 }
 
 local COLOR_MAP_BY_NAME = {
@@ -382,30 +383,23 @@ local punchList = deduplicateById(buildListFromItems(punchCatalog, {
 }))
 local emoteList = deduplicateById(buildListFromItems(emoteCatalog, {
 	{ id = "ChuvaDinheiro", name = "CHUVA DE DINHEIRO", fx = "ChuvaDinheiro" },
-	{ id = "Floss", name = "FLOSS", fx = "Floss" },
+	{ id = "Floss", name = "NORMAL", fx = "Floss" },
 }))
 do
-	local hasMoneyEmote = false
+	local hasMoneyEmote, hasNormalEmote = false, false
 	for _, em in ipairs(emoteList) do
 		local comb = normalizeText(em.id) .. " " .. normalizeText(em.name)
 		if comb:find("dinheiro", 1, true) or comb:find("money", 1, true) or comb:find("cash", 1, true) then
 			hasMoneyEmote = true
-			break
+		elseif comb:find("normal", 1, true) or comb:find("padrao", 1, true) or comb:find("floss", 1, true) then
+			hasNormalEmote = true
 		end
+	end
+	if not hasNormalEmote then
+		table.insert(emoteList, 1, { id = "Floss", name = "NORMAL", fx = "Floss" })
 	end
 	if not hasMoneyEmote then
 		table.insert(emoteList, 1, { id = "ChuvaDinheiro", name = "CHUVA DE DINHEIRO", fx = "ChuvaDinheiro" })
-	end
-end
-
-local rgbSkinPool = {}
-do
-	local seen = {}
-	for _, item in ipairs(skinList) do
-		if item and item.id and not seen[item.id] and not isForbiddenRedLenco(item) then
-			seen[item.id] = true
-			rgbSkinPool[#rgbSkinPool + 1] = item
-		end
 	end
 end
 
@@ -423,15 +417,13 @@ local state = {
 	punchId = punchList[1] and punchList[1].id or "Padrao",
 	emoteId = emoteList[1] and emoteList[1].id or "ChuvaDinheiro",
 	unlockAll = false,
-	rarityIdx = 1, tab = "skin", hideNames = false, autoExec = false, skinsRgb = false, minimized = false,
-	fpsCounterOn = false,
+	rarityIdx = 1, tab = "skin", hideNames = false, autoExec = false, minimized = false,
 	posX = 4, posYScale = 0, posYOffset = 100,
 	customNickOn = false, customNickText = "", nickRgbOn = false, nickColorOn = false,
 	nickColor = Color3.fromRGB(239, 68, 68),
 	tagText = "", tagRgbOn = false, tagColorOn = false,
 	tagColor = Color3.fromRGB(250, 204, 21),
 	syncRgbOn = false,
-	playerEspOn = false, espNameOn = false,
 }
 
 local originalTexts = setmetatable({}, { __mode = "k" })
@@ -467,14 +459,13 @@ local function saveConfigToFile()
 		emoteId = tostring(state.emoteId ~= "" and state.emoteId or "ChuvaDinheiro"),
 		unlockAll = state.unlockAll and true or false,
 		hideNames = state.hideNames and true or false, autoExec = state.autoExec and true or false,
-		minimized = state.minimized and true or false, fpsCounterOn = state.fpsCounterOn and true or false,
+		minimized = state.minimized and true or false,
 		posX = tonumber(state.posX) or 4, posYScale = tonumber(state.posYScale) or 0, posYOffset = tonumber(state.posYOffset) or 100,
 		customNickOn = state.customNickOn and true or false, customNickText = tostring(state.customNickText or ""):gsub("|", "/"),
 		nickRgbOn = state.nickRgbOn and true or false, nickColorOn = state.nickColorOn and true or false, nickColor = state.nickColor,
 		tagText = tostring(state.tagText or ""):gsub("|", "/"),
 		tagRgbOn = state.tagRgbOn and true or false, tagColorOn = state.tagColorOn and true or false, tagColor = state.tagColor,
 		syncRgbOn = state.syncRgbOn and true or false,
-		playerEspOn = state.playerEspOn and true or false, espNameOn = state.espNameOn and true or false,
 	}
 	cachedSessionCfg = cfg
 	if type(writefile) == "function" then
@@ -485,7 +476,7 @@ local function saveConfigToFile()
 			cfg.customNickOn and "1" or "0", cfg.customNickText,
 			cfg.nickRgbOn and "1" or "0", cfg.nickColorOn and "1" or "0", colorToStr(cfg.nickColor),
 			cfg.tagText, cfg.tagRgbOn and "1" or "0", cfg.tagColorOn and "1" or "0", colorToStr(cfg.tagColor),
-			cfg.playerEspOn and "1" or "0", cfg.espNameOn and "1" or "0", cfg.fpsCounterOn and "1" or "0",
+			"0", "0", "0",
 			cfg.syncRgbOn and "1" or "0", cfg.emoteId, cfg.unlockAll and "1" or "0",
 		}, "|"))
 	end
@@ -509,7 +500,6 @@ local function loadSavedConfig()
 						nickColor = strToColor(p[15], Color3.fromRGB(239, 68, 68)),
 						tagText = tostring(p[16] or ""), tagRgbOn = (p[17] == "1"), tagColorOn = (p[18] == "1"),
 						tagColor = strToColor(p[19], Color3.fromRGB(250, 204, 21)),
-						playerEspOn = (p[20] == "1"), espNameOn = (p[21] == "1"), fpsCounterOn = (p[22] == "1"),
 						syncRgbOn = (p[23] == "1"),
 						emoteId = (p[24] and p[24] ~= "") and p[24] or "ChuvaDinheiro",
 						unlockAll = (p[25] == "1"),
@@ -536,13 +526,19 @@ local function queueTeleportActions(force)
 	local qFn = getQueueTeleportFn()
 	if type(qFn) ~= "function" then return false end
 	local savedCfg = loadSavedConfig()
-	local sig = tostring(state.autoExec) .. "::" .. tostring(savedCfg and savedCfg.skinId or "") .. "::" .. tostring(savedCfg and savedCfg.emoteId or "")
+	local sig = tostring(state.autoExec)
+		.. "::" .. tostring(savedCfg and savedCfg.skinId or "")
+		.. "::" .. tostring(savedCfg and savedCfg.colorId or "")
+		.. "::" .. tostring(savedCfg and savedCfg.trailId or "")
+		.. "::" .. tostring(savedCfg and savedCfg.punchId or "")
+		.. "::" .. tostring(savedCfg and savedCfg.emoteId or "")
+		.. "::" .. tostring(savedCfg and savedCfg.unlockAll or "")
 	if not force and sig == lastQueuedSignature then return true end
 	if state.autoExec then
 		pcall(qFn, "if not game:IsLoaded() then game.Loaded:Wait() end task.wait(2.2) pcall(function() loadstring(game:HttpGet(" .. escapeLuaStr(AUTO_EXEC_URL) .. ", true))() end)")
 	end
 	if type(savedCfg) == "table" then
-		pcall(qFn, "if not game:IsLoaded() then game.Loaded:Wait() end local lp=game:GetService('Players').LocalPlayer task.wait(1.1) pcall(function() lp:SetAttribute('SGCharacterVisual'," .. escapeLuaStr(savedCfg.skinId) .. ") lp:SetAttribute('SGCharacterColor'," .. escapeLuaStr(savedCfg.colorId) .. ") lp:SetAttribute('SGTrail'," .. escapeLuaStr(savedCfg.trailId) .. ") lp:SetAttribute('SGPunch'," .. escapeLuaStr(savedCfg.punchId) .. ") lp:SetAttribute('SGEmote'," .. escapeLuaStr(savedCfg.emoteId or "ChuvaDinheiro") .. ") lp:SetAttribute('SGHideAllNames'," .. (savedCfg.hideNames and "true" or "false") .. ") end)")
+		pcall(qFn, "if not game:IsLoaded() then game.Loaded:Wait() end local lp=game:GetService('Players').LocalPlayer task.wait(1.1) pcall(function() lp:SetAttribute('SGCharacterVisual'," .. escapeLuaStr(savedCfg.skinId) .. ") lp:SetAttribute('SGCharacterColor'," .. escapeLuaStr(savedCfg.colorId) .. ") lp:SetAttribute('SGTrail'," .. escapeLuaStr(savedCfg.trailId) .. ") lp:SetAttribute('SGPunch'," .. escapeLuaStr(savedCfg.punchId) .. ") lp:SetAttribute('SGEmote'," .. escapeLuaStr(savedCfg.emoteId or "ChuvaDinheiro") .. ") lp:SetAttribute('SGHideAllNames'," .. (savedCfg.hideNames and "true" or "false") .. ") lp:SetAttribute('SGPaidRandomBlocked'," .. (savedCfg.unlockAll and "false" or "true") .. ") end)")
 	end
 	lastQueuedSignature = sig
 	return true
@@ -648,24 +644,7 @@ local function applyCosmetics(charOverride)
 	isApplyingCosmetics = false
 end
 
-local lastRgbBuildClock = 0
-local function applyRgbSkinFast(skinId, char)
-	if type(skinId) ~= "string" or skinId == "" then return end
-	local itemObj = findItemById(skinList, skinId)
-	if isForbiddenRedLenco(itemObj) then return end
-	state.skinId = skinId
-	pcall(function() if lp then lp:SetAttribute("SGCharacterVisual", skinId) end end)
-	if char and char.Parent then
-		pcall(function() char:SetAttribute("CharacterVisual", skinId) end)
-		local now = os.clock()
-		if (now - lastRgbBuildClock) >= 0.9 and type(appearance.Build) == "function" then
-			lastRgbBuildClock = now
-			pcall(appearance.Build, char, { skin = skinId, color = state.colorId or "COLOR12" })
-		end
-	end
-end
-
--- ══ NICK / TAG / ESP / ESP NAME ══
+-- ══ NICK / TAG ══
 local function paintLabel(lbl, col)
 	if not lbl or not lbl.Parent or not col then return end
 	for _, g in ipairs(lbl:GetChildren()) do
@@ -679,15 +658,15 @@ end
 local function collectCharacterBillboards(char, out)
 	if not char or not char.Parent then return end
 	for _, c in ipairs(char:GetChildren()) do
-		if c:IsA("BillboardGui") and c.Name ~= "MysticEspNameGui" then
+		if c:IsA("BillboardGui") then
 			out[#out + 1] = c
 		elseif c:IsA("BasePart") or c:IsA("Model") then
 			for _, sub in ipairs(c:GetChildren()) do
-				if sub:IsA("BillboardGui") and sub.Name ~= "MysticEspNameGui" then
+				if sub:IsA("BillboardGui") then
 					out[#out + 1] = sub
 				elseif sub:IsA("BasePart") then
 					for _, sub2 in ipairs(sub:GetChildren()) do
-						if sub2:IsA("BillboardGui") and sub2.Name ~= "MysticEspNameGui" then
+						if sub2:IsA("BillboardGui") then
 							out[#out + 1] = sub2
 						end
 					end
@@ -709,11 +688,11 @@ local function applyNickAndSmallTag(char, activeNickCol, activeTagCol)
 	for _, bb in ipairs(bbs) do
 		local labels = {}
 		for _, ch in ipairs(bb:GetChildren()) do
-			if ch:IsA("TextLabel") and ch.Name ~= "EspNickLabel" then
+			if ch:IsA("TextLabel") then
 				labels[#labels + 1] = ch
 			elseif ch:IsA("Frame") then
 				for _, fch in ipairs(ch:GetChildren()) do
-					if fch:IsA("TextLabel") and fch.Name ~= "EspNickLabel" then
+					if fch:IsA("TextLabel") then
 						labels[#labels + 1] = fch
 					end
 				end
@@ -772,110 +751,6 @@ local function applyNickAndSmallTag(char, activeNickCol, activeTagCol)
 	end
 end
 
-local function clearPlayerEsp()
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr.Character then
-			local hl = plr.Character:FindFirstChild("MysticPlayerESP")
-			if hl then hl:Destroy() end
-		end
-	end
-end
-
-local function updatePlayerEsp()
-	if not state.playerEspOn then clearPlayerEsp(); return end
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= lp and plr.Character and plr.Character.Parent then
-			if not plr.Character:FindFirstChild("MysticPlayerESP") then
-				local hl = Instance.new("Highlight")
-				hl.Name = "MysticPlayerESP"
-				hl.Adornee = plr.Character
-				hl.FillColor = Color3.fromRGB(250, 204, 21)
-				hl.OutlineColor = Color3.fromRGB(255, 255, 255)
-				hl.FillTransparency = 0.45
-				hl.OutlineTransparency = 0
-				hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-				hl.Parent = plr.Character
-			end
-		end
-	end
-end
-
-local function getInGameNick(plr, char)
-	if char then
-		for _, attr in ipairs({ "GameNick", "Nick", "DisplayNick", "PlayerName", "CustomName", "InGameName", "TagName" }) do
-			local v = char:GetAttribute(attr)
-			if type(v) == "string" and v ~= "" and string.lower(v) ~= string.lower(plr.Name) then return v end
-		end
-		local bbs = {}
-		collectCharacterBillboards(char, bbs)
-		for _, bb in ipairs(bbs) do
-			for _, ch in ipairs(bb:GetChildren()) do
-				if ch:IsA("TextLabel") and ch.Name ~= "EspNickLabel" and type(ch.Text) == "string" and ch.Text ~= "" then
-					local clean = ch.Text:gsub("^%s+", ""):gsub("%s+$", "")
-					if clean ~= "" and string.lower(clean) ~= string.lower(plr.Name) then return clean end
-				end
-			end
-		end
-	end
-	if plr then
-		for _, attr in ipairs({ "GameNick", "Nick", "DisplayNick", "PlayerName", "CustomName", "InGameName" }) do
-			local v = plr:GetAttribute(attr)
-			if type(v) == "string" and v ~= "" and string.lower(v) ~= string.lower(plr.Name) then return v end
-		end
-		if type(plr.DisplayName) == "string" and plr.DisplayName ~= "" then return plr.DisplayName end
-		return plr.Name
-	end
-	return "Jogador"
-end
-
-local function clearEspNames()
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr.Character then
-			local g = plr.Character:FindFirstChild("MysticEspNameGui")
-			if g then g:Destroy() end
-		end
-	end
-end
-
-local function updateEspNames()
-	if not state.espNameOn then clearEspNames(); return end
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= lp and plr.Character and plr.Character.Parent then
-			local char = plr.Character
-			local head = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
-			if head then
-				local bb = char:FindFirstChild("MysticEspNameGui")
-				if not bb then
-					bb = Instance.new("BillboardGui")
-					bb.Name = "MysticEspNameGui"
-					bb.Adornee = head
-					bb.Size = UDim2.new(0, 140, 0, 22)
-					bb.StudsOffset = Vector3.new(0, 2.8, 0)
-					bb.AlwaysOnTop = true
-					bb.MaxDistance = 450
-					bb.Parent = char
-
-					local lbl = Instance.new("TextLabel")
-					lbl.Name = "EspNickLabel"
-					lbl.Size = UDim2.new(1, 0, 1, 0)
-					lbl.BackgroundTransparency = 1
-					lbl.TextColor3 = Color3.fromRGB(240, 243, 255)
-					lbl.TextStrokeColor3 = Color3.fromRGB(10, 12, 20)
-					lbl.TextStrokeTransparency = 0.2
-					lbl.Font = Enum.Font.GothamBlack
-					lbl.TextSize = 11
-					lbl.Parent = bb
-				end
-				local lbl = bb:FindFirstChild("EspNickLabel")
-				if lbl and lbl:IsA("TextLabel") then
-					local nickGame = getInGameNick(plr, char)
-					if lbl.Text ~= nickGame then lbl.Text = nickGame end
-				end
-			end
-		end
-	end
-end
-
 -- ══ UI ══
 pcall(function() local g = CG:FindFirstChild("MysticStorePanelV3"); if g then g:Destroy() end end)
 
@@ -887,51 +762,7 @@ if not pcall(function() gui.Parent = CG end) then
 	pcall(function() gui.Parent = lp:WaitForChild("PlayerGui") end)
 end
 
-local fpsBadge = Instance.new("Frame")
-fpsBadge.Name = "FpsBadge"
-fpsBadge.AnchorPoint = Vector2.new(1, 1)
-fpsBadge.Size = UDim2.new(0, 68, 0, 22)
-fpsBadge.Position = UDim2.new(1, -10, 1, -10)
-fpsBadge.BackgroundColor3 = Color3.fromRGB(12, 20, 16)
-fpsBadge.BackgroundTransparency = 0.15
-fpsBadge.BorderSizePixel = 0
-fpsBadge.Visible = false
-fpsBadge.Parent = gui
-
-local fpsCorner = Instance.new("UICorner")
-fpsCorner.CornerRadius = UDim.new(0, 6)
-fpsCorner.Parent = fpsBadge
-
-local fpsStroke = Instance.new("UIStroke")
-fpsStroke.Color = Color3.fromRGB(34, 197, 94)
-fpsStroke.Thickness = 1
-fpsStroke.Parent = fpsBadge
-
-local fpsLbl = Instance.new("TextLabel")
-fpsLbl.Size = UDim2.new(1, 0, 1, 0)
-fpsLbl.BackgroundTransparency = 1
-fpsLbl.Text = "FPS: --"
-fpsLbl.TextColor3 = Color3.fromRGB(34, 197, 94)
-fpsLbl.Font = Enum.Font.GothamBlack
-fpsLbl.TextSize = 9
-fpsLbl.TextXAlignment = Enum.TextXAlignment.Center
-fpsLbl.Parent = fpsBadge
-
-local fpsFrames, fpsAccum = 0, 0
 RunService.RenderStepped:Connect(function(dt)
-	if state.fpsCounterOn then
-		fpsFrames += 1
-		fpsAccum += dt
-		if fpsAccum >= 0.45 then
-			local realFps = math.floor(fpsFrames / fpsAccum + 0.5)
-			fpsFrames = 0
-			fpsAccum = 0
-			if fpsLbl and fpsLbl.Parent then
-				fpsLbl.Text = "FPS: " .. tostring(realFps)
-			end
-		end
-	end
-
 	local char = lp and lp.Character
 	local needVisual = state.nickRgbOn or state.nickColorOn or state.customNickOn or state.tagRgbOn or state.tagColorOn or (state.tagText ~= "")
 	if needVisual and char and char.Parent then
@@ -944,21 +775,6 @@ RunService.RenderStepped:Connect(function(dt)
 		local activeNickCol = state.nickRgbOn and Color3.fromHSV(nickHue, 0.95, 1) or (state.nickColorOn and state.nickColor or nil)
 		local activeTagCol = state.tagRgbOn and Color3.fromHSV(tagHue, 1, 1) or (state.tagColorOn and state.tagColor or nil)
 		applyNickAndSmallTag(char, activeNickCol, activeTagCol)
-	end
-end)
-
-task.spawn(function()
-	while true do
-		task.wait(0.75)
-		if state.playerEspOn then updatePlayerEsp() end
-		if state.espNameOn then updateEspNames() end
-	end
-end)
-
-Players.PlayerRemoving:Connect(function(plr)
-	if plr and plr.Character then
-		local hl = plr.Character:FindFirstChild("MysticPlayerESP"); if hl then hl:Destroy() end
-		local g = plr.Character:FindFirstChild("MysticEspNameGui"); if g then g:Destroy() end
 	end
 end)
 
@@ -1163,20 +979,18 @@ end
 
 local unlockAllToggle = makeMiscToggleRow(1, "UNLOCK ALL")
 local autoExecToggle  = makeMiscToggleRow(2, "AUTO EXECUTE")
-local skinsRgbToggle  = makeMiscToggleRow(3, "SKINS RGB")
 
-local saveCfgBox = Instance.new("Frame")
-saveCfgBox.Size = UDim2.new(1, 0, 0, 38); saveCfgBox.LayoutOrder = 4
-saveCfgBox.BackgroundColor3 = T.card; saveCfgBox.BorderSizePixel = 0; saveCfgBox.Parent = miscFrame
-corner(saveCfgBox, 8); stroke(saveCfgBox, Color3.fromRGB(60, 65, 100), 1)
-textLabel(saveCfgBox, UDim2.new(1, -86, 1, 0), UDim2.new(0, 10, 0, 0), "SALVAR CONFIGURACAO", Enum.Font.GothamBlack, 9, T.text)
-local saveCfgBtn = Instance.new("TextButton")
-saveCfgBtn.Size = UDim2.new(0, 64, 0, 22); saveCfgBtn.Position = UDim2.new(1, -72, 0.5, -11)
-saveCfgBtn.BackgroundColor3 = T.accent; saveCfgBtn.BorderSizePixel = 0; saveCfgBtn.Text = "SALVAR"
-saveCfgBtn.TextColor3 = T.text; saveCfgBtn.Font = Enum.Font.GothamBlack; saveCfgBtn.TextSize = 8; saveCfgBtn.Parent = saveCfgBox; corner(saveCfgBtn, 6)
+local skinAppBox = Instance.new("Frame")
+skinAppBox.Size = UDim2.new(1, 0, 0, 38); skinAppBox.LayoutOrder = 3
+skinAppBox.BackgroundColor3 = T.card; skinAppBox.BorderSizePixel = 0; skinAppBox.Parent = miscFrame
+corner(skinAppBox, 8); stroke(skinAppBox, Color3.fromRGB(60, 65, 100), 1)
+textLabel(skinAppBox, UDim2.new(1, -86, 1, 0), UDim2.new(0, 10, 0, 0), "SKIN APPLICATION", Enum.Font.GothamBlack, 9, T.text)
+local skinAppBtn = Instance.new("TextButton")
+skinAppBtn.Size = UDim2.new(0, 64, 0, 22); skinAppBtn.Position = UDim2.new(1, -72, 0.5, -11)
+skinAppBtn.BackgroundColor3 = T.accent; skinAppBtn.BorderSizePixel = 0; skinAppBtn.Text = "APLICAR"
+skinAppBtn.TextColor3 = T.text; skinAppBtn.Font = Enum.Font.GothamBlack; skinAppBtn.TextSize = 8; skinAppBtn.Parent = skinAppBox; corner(skinAppBtn, 6)
 
-local hideToggle = makeMiscToggleRow(5, "NOMES")
-local fpsToggle  = makeMiscToggleRow(6, "FPS")
+local hideToggle = makeMiscToggleRow(4, "NOMES")
 
 -- Pagina NICK / TAG
 local nickTagPage = Instance.new("Frame")
@@ -1375,56 +1189,6 @@ smallTagRgbBtn.MouseButton1Click:Connect(function()
 	syncNickTagRgbButtons()
 end)
 
--- Pagina ESP
-local espPage = Instance.new("Frame")
-espPage.Size = UDim2.new(1, 0, 1, -28); espPage.Position = UDim2.new(0, 0, 0, 28)
-espPage.BackgroundTransparency = 1; espPage.Visible = false; espPage.Parent = body
-
-local espToggleBtn = Instance.new("TextButton")
-espToggleBtn.Size = UDim2.new(1, 0, 0, 32); espToggleBtn.Position = UDim2.new(0, 0, 0, 4)
-espToggleBtn.BackgroundColor3 = T.btn; espToggleBtn.BorderSizePixel = 0
-espToggleBtn.Text = "PLAYER ESP: OFF"; espToggleBtn.TextColor3 = T.text
-espToggleBtn.Font = Enum.Font.GothamBlack; espToggleBtn.TextSize = 9; espToggleBtn.Parent = espPage; corner(espToggleBtn, 6)
-
-local espNameToggleBtn = Instance.new("TextButton")
-espNameToggleBtn.Size = UDim2.new(1, 0, 0, 32); espNameToggleBtn.Position = UDim2.new(0, 0, 0, 42)
-espNameToggleBtn.BackgroundColor3 = T.btn; espNameToggleBtn.BorderSizePixel = 0
-espNameToggleBtn.Text = "ESP NAME: OFF"; espNameToggleBtn.TextColor3 = T.text
-espNameToggleBtn.Font = Enum.Font.GothamBlack; espNameToggleBtn.TextSize = 9; espNameToggleBtn.Parent = espPage; corner(espNameToggleBtn, 6)
-
-local clearEspBtn = Instance.new("TextButton")
-clearEspBtn.Size = UDim2.new(1, 0, 0, 28); clearEspBtn.Position = UDim2.new(0, 0, 0, 80)
-clearEspBtn.BackgroundColor3 = T.card; clearEspBtn.BorderSizePixel = 0
-clearEspBtn.Text = "LIMPAR ESP"; clearEspBtn.TextColor3 = T.text
-clearEspBtn.Font = Enum.Font.GothamBold; clearEspBtn.TextSize = 8; clearEspBtn.Parent = espPage; corner(clearEspBtn, 6)
-
-local function syncPlayerEspVisual()
-	espToggleBtn.Text = "PLAYER ESP: " .. (state.playerEspOn and "ON" or "OFF")
-	espToggleBtn.BackgroundColor3 = state.playerEspOn and Color3.fromRGB(22, 163, 74) or T.btn
-end
-
-local function syncEspNameVisual()
-	espNameToggleBtn.Text = "ESP NAME: " .. (state.espNameOn and "ON" or "OFF")
-	espNameToggleBtn.BackgroundColor3 = state.espNameOn and Color3.fromRGB(22, 163, 74) or T.btn
-end
-
-espToggleBtn.MouseButton1Click:Connect(function()
-	state.playerEspOn = not state.playerEspOn
-	syncPlayerEspVisual()
-	if state.playerEspOn then updatePlayerEsp() else clearPlayerEsp() end
-end)
-
-espNameToggleBtn.MouseButton1Click:Connect(function()
-	state.espNameOn = not state.espNameOn
-	syncEspNameVisual()
-	if state.espNameOn then updateEspNames() else clearEspNames() end
-end)
-
-clearEspBtn.MouseButton1Click:Connect(function()
-	clearPlayerEsp()
-	clearEspNames()
-end)
-
 local gridCards, rarityBtns = {}, {}
 
 local function getSelectedIdKey(tabId)
@@ -1444,7 +1208,7 @@ local function getThumbData(tabId, item)
 end
 
 local function canTouchUi()
-	if state.minimized or state.tab == "misc" or state.tab == "nicktag" or state.tab == "esp" then return false end
+	if state.minimized or state.tab == "misc" or state.tab == "nicktag" then return false end
 	return gui and gui.Parent ~= nil and main and main.Parent ~= nil and body and body.Parent ~= nil
 end
 
@@ -1491,48 +1255,11 @@ local function refreshRarityButtons()
 	end
 end
 
-local function setSkinsRgbVisual(enabled)
-	safeSetProp(skinsRgbToggle, "Text", enabled and "ON" or "OFF")
-	safeSetProp(skinsRgbToggle, "TextColor3", enabled and T.text or T.muted)
-	safeSetProp(skinsRgbToggle, "BackgroundColor3", enabled and T.accentD or T.btn)
-end
-
 local function syncUnlockAllVisual()
 	local on = state.unlockAll and true or false
 	safeSetProp(unlockAllToggle, "Text", on and "ON" or "OFF")
 	safeSetProp(unlockAllToggle, "TextColor3", on and T.text or T.muted)
 	safeSetProp(unlockAllToggle, "BackgroundColor3", on and Color3.fromRGB(22, 163, 74) or T.btn)
-end
-
-local rgbLoopGen = 0
-local function startSkinsRgbLoop()
-	rgbLoopGen += 1
-	local currentGen = rgbLoopGen
-	task.spawn(function()
-		local idx = 1
-		while state.skinsRgb and currentGen == rgbLoopGen do
-			local count = #rgbSkinPool
-			if count > 0 then
-				if idx > count then idx = 1 end
-				local item = rgbSkinPool[idx]
-				local char = lp and lp.Character
-				if item and item.id and not isForbiddenRedLenco(item) then
-					applyRgbSkinFast(tostring(item.id), char)
-					if not state.minimized and state.tab == "skin" then updatePreview() end
-				end
-				idx += 1
-			end
-			task.wait(1.35)
-		end
-	end)
-end
-
-local function setSkinsRgbEnabled(enabled)
-	local nextVal = enabled and true or false
-	state.skinsRgb = nextVal
-	rgbLoopGen += 1
-	setSkinsRgbVisual(nextVal)
-	if nextVal then startSkinsRgbLoop() end
 end
 
 local function buildGrid(tabId)
@@ -1544,13 +1271,11 @@ local function buildGrid(tabId)
 	local isSkinTab = (tabId == "skin")
 	local isMiscTab = (tabId == "misc")
 	local isNickTagTab = (tabId == "nicktag")
-	local isEspTab = (tabId == "esp")
-	local isCustomPage = isMiscTab or isNickTagTab or isEspTab
+	local isCustomPage = isMiscTab or isNickTagTab
 
 	safeSetProp(rarityBar, "Visible", isSkinTab)
 	safeSetProp(miscFrame, "Visible", isMiscTab)
 	safeSetProp(nickTagPage, "Visible", isNickTagTab)
-	safeSetProp(espPage, "Visible", isEspTab)
 	safeSetProp(previewFrame, "Visible", not isCustomPage)
 	safeSetProp(gridClip, "Visible", not isCustomPage)
 	if isCustomPage then return end
@@ -1593,7 +1318,6 @@ local function buildGrid(tabId)
 			gridCards[#gridCards + 1] = { card = card, itemId = item.id }
 			local capturedId = item.id
 			card.MouseButton1Click:Connect(function()
-				if idKey == "skinId" and state.skinsRgb then setSkinsRgbEnabled(false) end
 				state[idKey] = capturedId; updatePreview(); applyCosmetics()
 			end)
 		end
@@ -1619,7 +1343,7 @@ local TABS = {
 	{ id = "skin", label = "SKIN" }, { id = "color", label = "COR" },
 	{ id = "trail", label = "TRAIL" }, { id = "punch", label = "PUNCH" },
 	{ id = "emote", label = "EMOTE" }, { id = "nicktag", label = "NICK/TAG" },
-	{ id = "esp", label = "ESP" }, { id = "misc", label = "MISC" },
+	{ id = "misc", label = "MISC" },
 }
 
 local function switchTab(tabId)
@@ -1648,19 +1372,6 @@ local function syncAutoExecVisual()
 	safeSetProp(autoExecToggle, "BackgroundColor3", state.autoExec and T.accentD or T.btn)
 end
 
-local function syncFpsVisual()
-	local on = state.fpsCounterOn and true or false
-	safeSetProp(fpsToggle, "Text", on and "ON" or "OFF")
-	safeSetProp(fpsToggle, "TextColor3", on and T.text or T.muted)
-	safeSetProp(fpsToggle, "BackgroundColor3", on and Color3.fromRGB(22, 163, 74) or T.btn)
-	safeSetProp(fpsBadge, "Visible", on)
-	if not on then
-		fpsFrames = 0
-		fpsAccum = 0
-		safeSetProp(fpsLbl, "Text", "FPS: --")
-	end
-end
-
 unlockAllToggle.MouseButton1Click:Connect(function()
 	applyUnlockAllState(not state.unlockAll)
 	syncUnlockAllVisual()
@@ -1674,27 +1385,20 @@ autoExecToggle.MouseButton1Click:Connect(function()
 	if state.autoExec then queueTeleportActions(true) else lastQueuedSignature = nil end
 end)
 
-skinsRgbToggle.MouseButton1Click:Connect(function()
-	setSkinsRgbEnabled(not state.skinsRgb)
-end)
-
-fpsToggle.MouseButton1Click:Connect(function()
-	state.fpsCounterOn = not state.fpsCounterOn
-	syncFpsVisual()
-end)
-
-saveCfgBtn.MouseButton1Click:Connect(function()
+skinAppBtn.MouseButton1Click:Connect(function()
 	state.tagText = tostring(smallTagBox.Text or "")
 	if tostring(nickBox.Text or "") ~= "" then
 		state.customNickText = tostring(nickBox.Text or "")
 		state.customNickOn = true
 	end
-	saveConfigToFile(); queueTeleportActions(true)
-	safeSetProp(saveCfgBtn, "Text", "SALVO")
-	safeSetProp(saveCfgBtn, "BackgroundColor3", T.accentD)
+	applyCosmetics(lp.Character)
+	saveConfigToFile()
+	queueTeleportActions(true)
+	safeSetProp(skinAppBtn, "Text", "PRONTO")
+	safeSetProp(skinAppBtn, "BackgroundColor3", Color3.fromRGB(22, 163, 74))
 	task.delay(1.2, function()
-		safeSetProp(saveCfgBtn, "Text", "SALVAR")
-		safeSetProp(saveCfgBtn, "BackgroundColor3", T.accent)
+		safeSetProp(skinAppBtn, "Text", "APLICAR")
+		safeSetProp(skinAppBtn, "BackgroundColor3", T.accent)
 	end)
 end)
 
@@ -1711,9 +1415,6 @@ minBtn.MouseButton1Click:Connect(function()
 end)
 
 closeBtn.MouseButton1Click:Connect(function()
-	setSkinsRgbEnabled(false)
-	clearPlayerEsp()
-	clearEspNames()
 	pcall(function() gui:Destroy() end)
 end)
 
@@ -1728,7 +1429,6 @@ task.spawn(function()
 		refreshRarityButtons()
 		syncUnlockAllVisual()
 		switchTab("skin")
-		syncFpsVisual()
 
 		local savedCfg = loadSavedConfig()
 		if type(savedCfg) == "table" then
@@ -1744,7 +1444,6 @@ task.spawn(function()
 			if type(savedCfg.hideNames) == "boolean" then state.hideNames = savedCfg.hideNames end
 			if type(savedCfg.autoExec) == "boolean" then state.autoExec = savedCfg.autoExec end
 			if type(savedCfg.minimized) == "boolean" then state.minimized = savedCfg.minimized end
-			if type(savedCfg.fpsCounterOn) == "boolean" then state.fpsCounterOn = savedCfg.fpsCounterOn end
 			if type(savedCfg.syncRgbOn) == "boolean" then state.syncRgbOn = savedCfg.syncRgbOn end
 			state.posX = tonumber(savedCfg.posX) or 4; state.posYScale = tonumber(savedCfg.posYScale) or 0; state.posYOffset = tonumber(savedCfg.posYOffset) or 100
 			state.customNickOn = savedCfg.customNickOn and true or false; state.customNickText = tostring(savedCfg.customNickText or "")
@@ -1753,18 +1452,12 @@ task.spawn(function()
 			state.tagText = tostring(savedCfg.tagText or "")
 			state.tagRgbOn = savedCfg.tagRgbOn and true or false; state.tagColorOn = savedCfg.tagColorOn and true or false
 			state.tagColor = savedCfg.tagColor or Color3.fromRGB(250, 204, 21)
-			state.playerEspOn = savedCfg.playerEspOn and true or false
-			state.espNameOn = savedCfg.espNameOn and true or false
 
 			nickBox.Text = state.customNickText; smallTagBox.Text = state.tagText
 			if state.customNickOn and state.customNickText ~= "" then applyNickBtn.BackgroundColor3 = Color3.fromRGB(22, 163, 74) end
 			if state.tagColorOn then smallTagBox.TextColor3 = state.tagColor end
 			syncNickTagRgbButtons()
 			syncUnlockAllVisual()
-
-			syncPlayerEspVisual(); syncEspNameVisual(); syncFpsVisual()
-			if state.playerEspOn then updatePlayerEsp() end
-			if state.espNameOn then updateEspNames() end
 
 			safeSetProp(main, "Position", clampMainPosition(UDim2.new(0, state.posX, state.posYScale, state.posYOffset)))
 			applyMinimizeState(state.minimized, false)
