@@ -1,4 +1,4 @@
--- MYSTIC STORE | Cosmetics & Visuals Panel V3 (Sincronizar RGB Nick + Tag)
+-- MYSTIC STORE | Cosmetics & Visuals Panel V3 (EMOTE + Unlock All Completo)
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -39,16 +39,29 @@ end
 local punchCatalog = safeRequire(RS, "PunchCatalog")
 local punchSkinFx  = safeRequire(RS, "PunchSkinFx")
 local trailCatalog = safeRequire(RS, "TrailCatalog")
+local emoteCatalog = safeRequire(RS, "EmoteCatalog") or safeRequireModule(factory, "EmoteCatalog")
+local skinShopCfg  = safeRequire(RS, "SkinShopConfig") or safeRequireModule(factory, "SkinShopConfig")
 
 local function buildListFromItems(catTbl, fallback)
-	if type(catTbl) ~= "table" or type(catTbl.Items) ~= "table" then return fallback end
+	if type(catTbl) ~= "table" then return fallback end
+	local src = catTbl.Items or catTbl.items or catTbl.Emotes or catTbl.emotes or catTbl
+	if type(src) ~= "table" then return fallback end
 	local out = {}
-	for _, item in ipairs(catTbl.Items) do
-		if type(item) == "table" and item.id then
+	for k, item in pairs(src) do
+		if type(item) == "table" then
+			local rawId = item.id or item.Id or item.name or item.Name or (type(k) == "string" and k or nil)
+			if rawId then
+				out[#out + 1] = {
+					id   = tostring(rawId),
+					name = tostring(item.name or item.Name or item.displayName or rawId),
+					fx   = tostring(item.fx or item.Fx or item.anim or item.id or rawId),
+				}
+			end
+		elseif type(item) == "string" and item ~= "" then
 			out[#out + 1] = {
-				id   = tostring(item.id),
-				name = tostring(item.name or item.id),
-				fx   = item.fx and tostring(item.fx) or tostring(item.id),
+				id   = item,
+				name = item,
+				fx   = item,
 			}
 		end
 	end
@@ -56,35 +69,90 @@ local function buildListFromItems(catTbl, fallback)
 end
 
 local SKIN_THUMBS = {
-	BonecoNoob = "rbxassetid://118862627495693", Noob = "rbxassetid://118862627495693",
-	BonecoNoobListrado = "rbxassetid://123665214738883", NoobListrado = "rbxassetid://123665214738883",
-	BonecoNoobMacacao = "rbxassetid://81011195574652", NoobMacacao = "rbxassetid://81011195574652",
-	BonecoNoobMoleton = "rbxassetid://74327146599508", BonecoNoobMoletom = "rbxassetid://74327146599508",
-	NoobMoleton = "rbxassetid://74327146599508", NoobMoletom = "rbxassetid://74327146599508",
-	BonecoLencoBranco = "rbxassetid://73534313721213", LencoBranco = "rbxassetid://73534313721213",
-	BonecoLencoPreto = "rbxassetid://99316488557407", LencoPreto = "rbxassetid://99316488557407",
-	BonecoLencoFina = "rbxassetid://128097782503860", LencoFina = "rbxassetid://128097782503860", Fina = "rbxassetid://128097782503860",
-	BonecoRegata = "rbxassetid://99523890013382", Regata = "rbxassetid://99523890013382",
-	BonecoCj = "rbxassetid://99523890013382", Cj = "rbxassetid://99523890013382",
-	BonecoTubaraoSelvagem = "rbxassetid://82680508471835", BonecoTubarao = "rbxassetid://72759977600957", Tubarao = "rbxassetid://72759977600957",
-	BonecoSurfistaMulher = "rbxassetid://82027486949934", SurfistaGarota = "rbxassetid://82027486949934",
-	BonecoSurfista = "rbxassetid://126552756172125", Surfista = "rbxassetid://126552756172125",
-	BonecoMergulhador = "rbxassetid://111462560382365", Mergulhador = "rbxassetid://111462560382365",
-	BonecoGuardaVidas = "rbxassetid://124221411864523", GuardaVidas = "rbxassetid://124221411864523",
-	BonecoNadador = "rbxassetid://74448258557733", Nadador = "rbxassetid://74448258557733",
-	BonecoNinja = "rbxassetid://89432289655302", Ninja = "rbxassetid://89432289655302",
-	BonecoNinjaRelampago = "rbxassetid://129238776540496", NinjaRelampago = "rbxassetid://129238776540496",
-	BonecoNinjaSombras = "rbxassetid://131093549072285", NinjaSombras = "rbxassetid://131093549072285",
-	BonecoSamurai = "rbxassetid://78123448519700", Samurai = "rbxassetid://78123448519700",
-	BonecoPiloto = "rbxassetid://93324803701908", Piloto = "rbxassetid://93324803701908",
-	BonecoPalhaco = "rbxassetid://88085886598135", Palhaco = "rbxassetid://88085886598135",
-	BonecoHomemCorvo = "rbxassetid://109925176493321", HomemCorvo = "rbxassetid://109925176493321",
-	BonecoCraque = "rbxassetid://114408052876048", BonecoCraque10 = "rbxassetid://114408052876048", Craque10 = "rbxassetid://114408052876048",
-	BonecoTungTungSahur = "rbxassetid://116340072271737", TungTungSahur = "rbxassetid://116340072271737",
-	BonecoGhostyface = "rbxassetid://92816297410366", Ghostyface = "rbxassetid://92816297410366",
-	BonecoMascarado = "rbxassetid://93456843850862", Mascarado = "rbxassetid://93456843850862",
-	BonecoBoxeador = "rbxassetid://100918705396649", Boxeador = "rbxassetid://100918705396649",
-	BonecoMumia = "rbxassetid://76159099371538", Mumia = "rbxassetid://76159099371538",
+	-- Noob & variantes
+	BonecoNoob = "rbxassetid://118862627495693",
+	Noob = "rbxassetid://118862627495693",
+	BonecoNoobListrado = "rbxassetid://123665214738883",
+	NoobListrado = "rbxassetid://123665214738883",
+	BonecoNoobMacacao = "rbxassetid://81011195574652",
+	NoobMacacao = "rbxassetid://81011195574652",
+	BonecoNoobMoleton = "rbxassetid://74327146599508",
+	BonecoNoobMoletom = "rbxassetid://74327146599508",
+	NoobMoleton = "rbxassetid://74327146599508",
+	NoobMoletom = "rbxassetid://74327146599508",
+	Moleton = "rbxassetid://74327146599508",
+	Moletom = "rbxassetid://74327146599508",
+
+	-- Lencos & Fina
+	BonecoLencoBranco = "rbxassetid://73534313721213",
+	LencoBranco = "rbxassetid://73534313721213",
+	LencoBranca = "rbxassetid://73534313721213",
+	BonecoLencoPreto = "rbxassetid://99316488557407",
+	LencoPreto = "rbxassetid://99316488557407",
+	BonecoLencoFina = "rbxassetid://128097782503860",
+	LencoFina = "rbxassetid://128097782503860",
+	Fina = "rbxassetid://128097782503860",
+
+	-- Regata & CJ
+	BonecoRegata = "rbxassetid://99523890013382",
+	Regata = "rbxassetid://99523890013382",
+	BonecoCj = "rbxassetid://99523890013382",
+	Cj = "rbxassetid://99523890013382",
+
+	-- Tubarao
+	BonecoTubaraoSelvagem = "rbxassetid://82680508471835",
+	TubaraoSelvagem = "rbxassetid://82680508471835",
+	BonecoTubarao = "rbxassetid://72759977600957",
+	Tubarao = "rbxassetid://72759977600957",
+
+	-- Surfista, Mergulhador, Guarda-Vidas & Nadador
+	BonecoSurfistaMulher = "rbxassetid://82027486949934",
+	BonecoSurfistaGarota = "rbxassetid://82027486949934",
+	SurfistaGarota = "rbxassetid://82027486949934",
+	SurfistaMulher = "rbxassetid://82027486949934",
+	BonecoSurfista = "rbxassetid://126552756172125",
+	Surfista = "rbxassetid://126552756172125",
+	BonecoMergulhador = "rbxassetid://111462560382365",
+	Mergulhador = "rbxassetid://111462560382365",
+	BonecoGuardaVidas = "rbxassetid://124221411864523",
+	GuardaVidas = "rbxassetid://124221411864523",
+	BonecoNadador = "rbxassetid://74448258557733",
+	Nadador = "rbxassetid://74448258557733",
+
+	-- Ninja & Samurai
+	BonecoNinja = "rbxassetid://89432289655302",
+	Ninja = "rbxassetid://89432289655302",
+	BonecoNinjaRelampago = "rbxassetid://129238776540496",
+	NinjaRelampago = "rbxassetid://129238776540496",
+	BonecoNinjaSombras = "rbxassetid://131093549072285",
+	NinjaSombras = "rbxassetid://131093549072285",
+	BonecoNinjaVermelho = "rbxassetid://89432289655302",
+	NinjaVermelho = "rbxassetid://89432289655302",
+	BonecoSamurai = "rbxassetid://78123448519700",
+	Samurai = "rbxassetid://78123448519700",
+
+	-- Outros personagens
+	BonecoPiloto = "rbxassetid://93324803701908",
+	Piloto = "rbxassetid://93324803701908",
+	BonecoPalhaco = "rbxassetid://88085886598135",
+	Palhaco = "rbxassetid://88085886598135",
+	BonecoHomemCorvo = "rbxassetid://109925176493321",
+	HomemCorvo = "rbxassetid://109925176493321",
+	BonecoCraque = "rbxassetid://114408052876048",
+	Craque = "rbxassetid://114408052876048",
+	BonecoCraque10 = "rbxassetid://114408052876048",
+	Craque10 = "rbxassetid://114408052876048",
+	BonecoTungTungSahur = "rbxassetid://116340072271737",
+	TungTungSahur = "rbxassetid://116340072271737",
+	TungTung = "rbxassetid://116340072271737",
+	BonecoGhostyface = "rbxassetid://92816297410366",
+	Ghostyface = "rbxassetid://92816297410366",
+	BonecoMascarado = "rbxassetid://93456843850862",
+	Mascarado = "rbxassetid://93456843850862",
+	BonecoBoxeador = "rbxassetid://100918705396649",
+	Boxeador = "rbxassetid://100918705396649",
+	BonecoMumia = "rbxassetid://76159099371538",
+	Mumia = "rbxassetid://76159099371538",
 }
 
 local function normalizeText(str)
@@ -129,6 +197,16 @@ local function findSkinThumbRaw(item)
 	if cId ~= "" and SKIN_THUMBS_COMPACT[cId] then return SKIN_THUMBS_COMPACT[cId] end
 	local cNm = normalizeText(name):gsub("%s+", "")
 	if cNm ~= "" and SKIN_THUMBS_COMPACT[cNm] then return SKIN_THUMBS_COMPACT[cNm] end
+	if cId ~= "" then
+		local noBonecoId = cId:gsub("^boneco", "")
+		if noBonecoId ~= "" and SKIN_THUMBS_COMPACT[noBonecoId] then return SKIN_THUMBS_COMPACT[noBonecoId] end
+		local withBonecoId = "boneco" .. noBonecoId
+		if SKIN_THUMBS_COMPACT[withBonecoId] then return SKIN_THUMBS_COMPACT[withBonecoId] end
+	end
+	if cNm ~= "" then
+		local noBonecoNm = cNm:gsub("^boneco", "")
+		if noBonecoNm ~= "" and SKIN_THUMBS_COMPACT[noBonecoNm] then return SKIN_THUMBS_COMPACT[noBonecoNm] end
+	end
 	return ""
 end
 
@@ -198,6 +276,11 @@ local TRAIL_THUMBS = {
 local PUNCH_THUMBS = {
 	Padrao = "rbxassetid://117364043582315",
 	Agua   = "rbxassetid://104106399301450",
+}
+local EMOTE_THUMBS = {
+	ChuvaDinheiro = "rbxassetid://125909782299675",
+	Dinheiro      = "rbxassetid://125909782299675",
+	Floss         = "",
 }
 
 local COLOR_MAP_BY_NAME = {
@@ -297,6 +380,23 @@ local punchList = deduplicateById(buildListFromItems(punchCatalog, {
 	{ id = "Padrao", name = "SOCO PADRAO", fx = "Padrao" },
 	{ id = "Agua", name = "SOCO D'AGUA", fx = "Agua" },
 }))
+local emoteList = deduplicateById(buildListFromItems(emoteCatalog, {
+	{ id = "ChuvaDinheiro", name = "CHUVA DE DINHEIRO", fx = "ChuvaDinheiro" },
+	{ id = "Floss", name = "FLOSS", fx = "Floss" },
+}))
+do
+	local hasMoneyEmote = false
+	for _, em in ipairs(emoteList) do
+		local comb = normalizeText(em.id) .. " " .. normalizeText(em.name)
+		if comb:find("dinheiro", 1, true) or comb:find("money", 1, true) or comb:find("cash", 1, true) then
+			hasMoneyEmote = true
+			break
+		end
+	end
+	if not hasMoneyEmote then
+		table.insert(emoteList, 1, { id = "ChuvaDinheiro", name = "CHUVA DE DINHEIRO", fx = "ChuvaDinheiro" })
+	end
+end
 
 local rgbSkinPool = {}
 do
@@ -321,6 +421,8 @@ local state = {
 	colorId = colorList[1] and colorList[1].id or "COLOR12",
 	trailId = trailList[1] and trailList[1].id or "Fumaca",
 	punchId = punchList[1] and punchList[1].id or "Padrao",
+	emoteId = emoteList[1] and emoteList[1].id or "ChuvaDinheiro",
+	unlockAll = false,
 	rarityIdx = 1, tab = "skin", hideNames = false, autoExec = false, skinsRgb = false, minimized = false,
 	fpsCounterOn = false,
 	posX = 4, posYScale = 0, posYOffset = 100,
@@ -362,6 +464,8 @@ local function saveConfigToFile()
 		colorId = tostring(state.colorId ~= "" and state.colorId or "COLOR12"),
 		trailId = tostring(state.trailId ~= "" and state.trailId or "Fumaca"),
 		punchId = tostring(state.punchId ~= "" and state.punchId or "Padrao"),
+		emoteId = tostring(state.emoteId ~= "" and state.emoteId or "ChuvaDinheiro"),
+		unlockAll = state.unlockAll and true or false,
 		hideNames = state.hideNames and true or false, autoExec = state.autoExec and true or false,
 		minimized = state.minimized and true or false, fpsCounterOn = state.fpsCounterOn and true or false,
 		posX = tonumber(state.posX) or 4, posYScale = tonumber(state.posYScale) or 0, posYOffset = tonumber(state.posYOffset) or 100,
@@ -382,7 +486,7 @@ local function saveConfigToFile()
 			cfg.nickRgbOn and "1" or "0", cfg.nickColorOn and "1" or "0", colorToStr(cfg.nickColor),
 			cfg.tagText, cfg.tagRgbOn and "1" or "0", cfg.tagColorOn and "1" or "0", colorToStr(cfg.tagColor),
 			cfg.playerEspOn and "1" or "0", cfg.espNameOn and "1" or "0", cfg.fpsCounterOn and "1" or "0",
-			cfg.syncRgbOn and "1" or "0",
+			cfg.syncRgbOn and "1" or "0", cfg.emoteId, cfg.unlockAll and "1" or "0",
 		}, "|"))
 	end
 	return cfg
@@ -407,6 +511,8 @@ local function loadSavedConfig()
 						tagColor = strToColor(p[19], Color3.fromRGB(250, 204, 21)),
 						playerEspOn = (p[20] == "1"), espNameOn = (p[21] == "1"), fpsCounterOn = (p[22] == "1"),
 						syncRgbOn = (p[23] == "1"),
+						emoteId = (p[24] and p[24] ~= "") and p[24] or "ChuvaDinheiro",
+						unlockAll = (p[25] == "1"),
 					}
 				end
 			end
@@ -430,13 +536,13 @@ local function queueTeleportActions(force)
 	local qFn = getQueueTeleportFn()
 	if type(qFn) ~= "function" then return false end
 	local savedCfg = loadSavedConfig()
-	local sig = tostring(state.autoExec) .. "::" .. tostring(savedCfg and savedCfg.skinId or "")
+	local sig = tostring(state.autoExec) .. "::" .. tostring(savedCfg and savedCfg.skinId or "") .. "::" .. tostring(savedCfg and savedCfg.emoteId or "")
 	if not force and sig == lastQueuedSignature then return true end
 	if state.autoExec then
 		pcall(qFn, "if not game:IsLoaded() then game.Loaded:Wait() end task.wait(2.2) pcall(function() loadstring(game:HttpGet(" .. escapeLuaStr(AUTO_EXEC_URL) .. ", true))() end)")
 	end
 	if type(savedCfg) == "table" then
-		pcall(qFn, "if not game:IsLoaded() then game.Loaded:Wait() end local lp=game:GetService('Players').LocalPlayer task.wait(1.1) pcall(function() lp:SetAttribute('SGCharacterVisual'," .. escapeLuaStr(savedCfg.skinId) .. ") lp:SetAttribute('SGCharacterColor'," .. escapeLuaStr(savedCfg.colorId) .. ") lp:SetAttribute('SGTrail'," .. escapeLuaStr(savedCfg.trailId) .. ") lp:SetAttribute('SGPunch'," .. escapeLuaStr(savedCfg.punchId) .. ") lp:SetAttribute('SGHideAllNames'," .. (savedCfg.hideNames and "true" or "false") .. ") end)")
+		pcall(qFn, "if not game:IsLoaded() then game.Loaded:Wait() end local lp=game:GetService('Players').LocalPlayer task.wait(1.1) pcall(function() lp:SetAttribute('SGCharacterVisual'," .. escapeLuaStr(savedCfg.skinId) .. ") lp:SetAttribute('SGCharacterColor'," .. escapeLuaStr(savedCfg.colorId) .. ") lp:SetAttribute('SGTrail'," .. escapeLuaStr(savedCfg.trailId) .. ") lp:SetAttribute('SGPunch'," .. escapeLuaStr(savedCfg.punchId) .. ") lp:SetAttribute('SGEmote'," .. escapeLuaStr(savedCfg.emoteId or "ChuvaDinheiro") .. ") lp:SetAttribute('SGHideAllNames'," .. (savedCfg.hideNames and "true" or "false") .. ") end)")
 	end
 	lastQueuedSignature = sig
 	return true
@@ -451,26 +557,79 @@ local function findItemById(list, id)
 	return list[1]
 end
 
+local function collectIdsCsv(list)
+	local t, seen = {}, {}
+	for _, it in ipairs(list or {}) do
+		local id = tostring(it.id or "")
+		if id ~= "" and not seen[id] then
+			seen[id] = true
+			t[#t + 1] = id
+		end
+	end
+	return table.concat(t, ",")
+end
+
+local function applyUnlockAllState(enabled)
+	local on = enabled and true or false
+	state.unlockAll = on
+	pcall(function()
+		if type(skinShopCfg) == "table" then
+			skinShopCfg.StudioUnlockAll = on
+			skinShopCfg.UnlockAll = on
+		end
+		if type(emoteCatalog) == "table" then
+			emoteCatalog.UnlockAll = on
+		end
+		if type(punchCatalog) == "table" then
+			punchCatalog.UnlockAll = on
+		end
+		if type(trailCatalog) == "table" then
+			trailCatalog.UnlockAll = on
+		end
+		if lp then
+			if on then
+				lp:SetAttribute("SGOwnedSkins", collectIdsCsv(skinList))
+				lp:SetAttribute("SGTempSkins", collectIdsCsv(skinList))
+				lp:SetAttribute("SGBundlesOwned", "BetaPack,TerrorPack,RuasPack,Summer1Pack,Summer2Pack,DesertPack")
+				lp:SetAttribute("SGOwnedEmotes", collectIdsCsv(emoteList))
+				lp:SetAttribute("SGOwnedTrails", collectIdsCsv(trailList))
+				lp:SetAttribute("SGOwnedPunches", collectIdsCsv(punchList))
+				lp:SetAttribute("SGPaidRandomBlocked", false)
+			else
+				lp:SetAttribute("SGPaidRandomBlocked", true)
+			end
+		end
+	end)
+end
+
 local isApplyingCosmetics = false
 local function applyCosmetics(charOverride)
 	if isApplyingCosmetics then return end
 	isApplyingCosmetics = true
 	pcall(function()
+		if state.unlockAll then
+			applyUnlockAllState(true)
+		end
+
 		local skin = findItemById(skinList, state.skinId)
 		local color = findItemById(colorList, state.colorId)
 		local trail = findItemById(trailList, state.trailId)
 		local punch = findItemById(punchList, state.punchId)
+		local emote = findItemById(emoteList, state.emoteId)
+
 		local skinId = (skin and not isForbiddenRedLenco(skin) and skin.id) or "BonecoNoob"
 		local colorId = color and color.id or "COLOR12"
 		local trailId = trail and trail.id or "Fumaca"
 		local punchId = punch and punch.id or "Padrao"
 		local punchFx = punch and punch.fx or punchId
+		local emoteId = emote and emote.id or "ChuvaDinheiro"
 
 		lp:SetAttribute("SGCharacterVisual", skinId)
 		lp:SetAttribute("SGCharacterColor", colorId)
 		lp:SetAttribute("SGTrail", trailId)
 		lp:SetAttribute("SGPunch", punchId)
 		lp:SetAttribute("SGPunchFx", punchFx)
+		lp:SetAttribute("SGEmote", emoteId)
 		lp:SetAttribute("SGHideAllNames", state.hideNames)
 
 		local char = charOverride or lp.Character
@@ -480,6 +639,7 @@ local function applyCosmetics(charOverride)
 			char:SetAttribute("SGTrail", trailId)
 			char:SetAttribute("SGPunch", punchId)
 			char:SetAttribute("SGPunchFx", punchFx)
+			char:SetAttribute("SGEmote", emoteId)
 			if type(appearance.Build) == "function" then
 				pcall(appearance.Build, char, { skin = skinId, color = colorId })
 			end
@@ -1001,11 +1161,12 @@ local function makeMiscToggleRow(order, labelText)
 	return btn
 end
 
-local autoExecToggle = makeMiscToggleRow(1, "AUTO EXECUTE")
-local skinsRgbToggle = makeMiscToggleRow(2, "SKINS RGB")
+local unlockAllToggle = makeMiscToggleRow(1, "UNLOCK ALL")
+local autoExecToggle  = makeMiscToggleRow(2, "AUTO EXECUTE")
+local skinsRgbToggle  = makeMiscToggleRow(3, "SKINS RGB")
 
 local saveCfgBox = Instance.new("Frame")
-saveCfgBox.Size = UDim2.new(1, 0, 0, 38); saveCfgBox.LayoutOrder = 3
+saveCfgBox.Size = UDim2.new(1, 0, 0, 38); saveCfgBox.LayoutOrder = 4
 saveCfgBox.BackgroundColor3 = T.card; saveCfgBox.BorderSizePixel = 0; saveCfgBox.Parent = miscFrame
 corner(saveCfgBox, 8); stroke(saveCfgBox, Color3.fromRGB(60, 65, 100), 1)
 textLabel(saveCfgBox, UDim2.new(1, -86, 1, 0), UDim2.new(0, 10, 0, 0), "SALVAR CONFIGURACAO", Enum.Font.GothamBlack, 9, T.text)
@@ -1014,8 +1175,8 @@ saveCfgBtn.Size = UDim2.new(0, 64, 0, 22); saveCfgBtn.Position = UDim2.new(1, -7
 saveCfgBtn.BackgroundColor3 = T.accent; saveCfgBtn.BorderSizePixel = 0; saveCfgBtn.Text = "SALVAR"
 saveCfgBtn.TextColor3 = T.text; saveCfgBtn.Font = Enum.Font.GothamBlack; saveCfgBtn.TextSize = 8; saveCfgBtn.Parent = saveCfgBox; corner(saveCfgBtn, 6)
 
-local hideToggle = makeMiscToggleRow(4, "NOMES")
-local fpsToggle = makeMiscToggleRow(5, "FPS")
+local hideToggle = makeMiscToggleRow(5, "NOMES")
+local fpsToggle  = makeMiscToggleRow(6, "FPS")
 
 -- Pagina NICK / TAG
 local nickTagPage = Instance.new("Frame")
@@ -1267,16 +1428,17 @@ end)
 local gridCards, rarityBtns = {}, {}
 
 local function getSelectedIdKey(tabId)
-	return ({ skin = "skinId", color = "colorId", trail = "trailId", punch = "punchId" })[tabId]
+	return ({ skin = "skinId", color = "colorId", trail = "trailId", punch = "punchId", emote = "emoteId" })[tabId]
 end
 local function getListForTab(tabId)
-	return ({ skin = skinList, color = colorList, trail = trailList, punch = punchList })[tabId] or {}
+	return ({ skin = skinList, color = colorList, trail = trailList, punch = punchList, emote = emoteList })[tabId] or {}
 end
 local function getThumbData(tabId, item)
 	local id = item.id
 	if tabId == "skin" then return resolveThumbAsset(findSkinThumbRaw(item)), false, nil end
 	if tabId == "trail" then return TRAIL_THUMBS[id] or "", false, nil end
 	if tabId == "punch" then return PUNCH_THUMBS[id] or "", false, nil end
+	if tabId == "emote" then return EMOTE_THUMBS[id] or "", false, nil end
 	if tabId == "color" then return "", true, resolveColorValue(item) end
 	return "", false, nil
 end
@@ -1333,6 +1495,13 @@ local function setSkinsRgbVisual(enabled)
 	safeSetProp(skinsRgbToggle, "Text", enabled and "ON" or "OFF")
 	safeSetProp(skinsRgbToggle, "TextColor3", enabled and T.text or T.muted)
 	safeSetProp(skinsRgbToggle, "BackgroundColor3", enabled and T.accentD or T.btn)
+end
+
+local function syncUnlockAllVisual()
+	local on = state.unlockAll and true or false
+	safeSetProp(unlockAllToggle, "Text", on and "ON" or "OFF")
+	safeSetProp(unlockAllToggle, "TextColor3", on and T.text or T.muted)
+	safeSetProp(unlockAllToggle, "BackgroundColor3", on and Color3.fromRGB(22, 163, 74) or T.btn)
 end
 
 local rgbLoopGen = 0
@@ -1449,8 +1618,8 @@ local tabBtns = {}
 local TABS = {
 	{ id = "skin", label = "SKIN" }, { id = "color", label = "COR" },
 	{ id = "trail", label = "TRAIL" }, { id = "punch", label = "PUNCH" },
-	{ id = "nicktag", label = "NICK/TAG" }, { id = "esp", label = "ESP" },
-	{ id = "misc", label = "MISC" },
+	{ id = "emote", label = "EMOTE" }, { id = "nicktag", label = "NICK/TAG" },
+	{ id = "esp", label = "ESP" }, { id = "misc", label = "MISC" },
 }
 
 local function switchTab(tabId)
@@ -1491,6 +1660,13 @@ local function syncFpsVisual()
 		safeSetProp(fpsLbl, "Text", "FPS: --")
 	end
 end
+
+unlockAllToggle.MouseButton1Click:Connect(function()
+	applyUnlockAllState(not state.unlockAll)
+	syncUnlockAllVisual()
+	applyCosmetics(lp.Character)
+	saveConfigToFile()
+end)
 
 autoExecToggle.MouseButton1Click:Connect(function()
 	state.autoExec = not state.autoExec
@@ -1550,6 +1726,7 @@ task.spawn(function()
 	pcall(function()
 		syncNickTagRgbButtons()
 		refreshRarityButtons()
+		syncUnlockAllVisual()
 		switchTab("skin")
 		syncFpsVisual()
 
@@ -1562,6 +1739,8 @@ task.spawn(function()
 			if type(savedCfg.colorId) == "string" and savedCfg.colorId ~= "" then state.colorId = savedCfg.colorId end
 			if type(savedCfg.trailId) == "string" and savedCfg.trailId ~= "" then state.trailId = savedCfg.trailId end
 			if type(savedCfg.punchId) == "string" and savedCfg.punchId ~= "" then state.punchId = savedCfg.punchId end
+			if type(savedCfg.emoteId) == "string" and savedCfg.emoteId ~= "" then state.emoteId = savedCfg.emoteId end
+			if type(savedCfg.unlockAll) == "boolean" then applyUnlockAllState(savedCfg.unlockAll) end
 			if type(savedCfg.hideNames) == "boolean" then state.hideNames = savedCfg.hideNames end
 			if type(savedCfg.autoExec) == "boolean" then state.autoExec = savedCfg.autoExec end
 			if type(savedCfg.minimized) == "boolean" then state.minimized = savedCfg.minimized end
@@ -1581,6 +1760,7 @@ task.spawn(function()
 			if state.customNickOn and state.customNickText ~= "" then applyNickBtn.BackgroundColor3 = Color3.fromRGB(22, 163, 74) end
 			if state.tagColorOn then smallTagBox.TextColor3 = state.tagColor end
 			syncNickTagRgbButtons()
+			syncUnlockAllVisual()
 
 			syncPlayerEspVisual(); syncEspNameVisual(); syncFpsVisual()
 			if state.playerEspOn then updatePlayerEsp() end
